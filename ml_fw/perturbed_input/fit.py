@@ -1,3 +1,4 @@
+"""Fit ARIMA models and extract their residuals."""
 import numpy as np
 import pmdarima as pm
 from typing import Any, Optional
@@ -9,9 +10,10 @@ def _replace_burn_in(
     fit: np.ndarray, residuals: np.ndarray, order: tuple, seasonal_order: tuple
 ) -> tuple[np.ndarray, np.ndarray]:
     """
-    Replace leading burn-in residuals and fit values. Residuals are replaced
-    with the mean of the remaining residuals and fit values are replaced with
-    nan.
+    Replace leading burn-in residuals and fit values.
+
+    Residuals are replaced with the mean of the remaining residuals and fit
+    values are replaced with nan.
 
     ARIMA differencing (d, and seasonal D at period m) consumes the first
     few observations before the model can produce a real in-sample
@@ -32,7 +34,7 @@ def _replace_burn_in(
     Returns
     -------
     np.ndarray
-        Fitted values with the first `d + D * m` values replaced by np.nan. 
+        Fitted values with the first `d + D * m` values replaced by np.nan.
         Unchanged if that count is zero.
     np.ndarray
         Residuals with the first `d + D * m` values replaced by the mean of
@@ -92,11 +94,11 @@ def fit_model(
     Notes
     -----
     The first `d + D*m` residuals (where d and D are the differencing orders)
-    are replaced with the mean of the remaining residuals. This is because ARIMA
-    differencing consumes those initial observations, so the fitted values are
-    zero there and the corresponding residuals are inflated outliers rather than
-    genuine model error. This replacement ensures residual diagnostics and
-    sampling are not skewed by these artificial burn-in points.
+    are replaced with the mean of the remaining residuals. This is because
+    ARIMA differencing consumes those initial observations, so the fitted
+    values are zero there and the corresponding residuals are inflated outliers
+    rather than genuine model error. This replacement ensures residual
+    diagnostics and sampling are not skewed by these artificial burn-in points.
 
     Raises ValueError if the burn-in length is >= len(y), i.e., when the
     differencing order would consume the entire series.
@@ -122,7 +124,9 @@ def fit_model(
 
     fitted = model.predict_in_sample()
     residuals = np.asarray(y - fitted)
-    fitted, residuals = _replace_burn_in(fitted, residuals, model.order, model.seasonal_order)
+    fitted, residuals = _replace_burn_in(
+        fitted, residuals, model.order, model.seasonal_order
+    )
 
     return {
         "model": model,

@@ -1,7 +1,12 @@
+"""Perturbed-input ensembles from resampled ARIMA residuals."""
 from .ensemble import generate_perturbations
 from .fit import fit_model
 from .diagnostics import characterize_residuals
-from .plot import compute_ensemble_stats, plot_ensemble, plot_residual_diagnostics
+from .plot import (
+    compute_ensemble_stats,
+    plot_ensemble,
+    plot_residual_diagnostics,
+)
 from .utils import VALID_METHODS
 
 __all__ = [

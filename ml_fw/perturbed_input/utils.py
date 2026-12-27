@@ -1,3 +1,4 @@
+"""Shared constants and input validation."""
 import numpy as np
 from typing import Any
 
@@ -19,8 +20,10 @@ def _validate_1d_array(array: Any, name: str) -> np.ndarray:
 
 def _validate_array(array: Any, name: str) -> np.ndarray:
     """
-    Validate and coerce input to a clean 2-D float NumPy array of shape
-    (n, n_series). A 1-D input of shape (n,) is promoted to (n, 1).
+    Validate and coerce input to a clean 2-D float NumPy array.
+
+    The result has shape (n, n_series). A 1-D input of shape (n,) is promoted
+    to (n, 1).
     """
     array = np.asarray(array, dtype=float)
     if array.ndim == 1:

@@ -1,3 +1,4 @@
+"""Residual statistics and sampling-method selection."""
 import warnings
 import numpy as np
 from scipy.stats import skew, kurtosis, shapiro, normaltest
@@ -72,7 +73,9 @@ def characterize_residuals(residuals: np.ndarray) -> dict:
     else:
         shapiro_pvalue = float(shapiro(residuals).pvalue)
 
-    ljung_box_table = acorr_ljungbox(residuals, lags=[5, 10, 20], return_df=True)
+    ljung_box_table = acorr_ljungbox(
+        residuals, lags=[5, 10, 20], return_df=True
+    )
     ljungbox_pvalue = float(ljung_box_table["lb_pvalue"].min())
 
     block_length = max(1, int(n ** (1 / 3)))

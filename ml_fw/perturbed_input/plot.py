@@ -1,3 +1,4 @@
+"""Plots of residual diagnostics and perturbed ensembles."""
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -16,7 +17,7 @@ def plot_residual_diagnostics(
     title: str = "",
 ) -> Figure:
     """
-    Four-panel residual diagnostic figure: time series, ACF, histogram, Q-Q plot.
+    Plot residual diagnostics: time series, ACF, histogram and Q-Q plot.
 
     Parameters
     ----------
@@ -212,7 +213,6 @@ def plot_ensemble(
     if ax is None:
         _, ax = plt.subplots(figsize=figsize or (16, 6))
 
-
     # Get colormap for ensemble members
     cmap = plt.get_cmap(colormap)
     colors = cmap(np.linspace(0, 1, n_show))
@@ -227,14 +227,22 @@ def plot_ensemble(
     # Optionally plot mean and/or median
     if plot_mean or plot_median:
         if plot_mean:
-            ax.plot(x, ensemble.mean(axis=0),
-                color="red", linestyle="--", linewidth=1,
-                label="Ensemble Mean"
+            ax.plot(
+                x,
+                ensemble.mean(axis=0),
+                color="red",
+                linestyle="--",
+                linewidth=1,
+                label="Ensemble Mean",
             )
         if plot_median:
-            ax.plot(x, np.median(ensemble, axis=0),
-                color="orange", linestyle="-.", linewidth=1,
-                label="Ensemble Median"
+            ax.plot(
+                x,
+                np.median(ensemble, axis=0),
+                color="orange",
+                linestyle="-.",
+                linewidth=1,
+                label="Ensemble Median",
             )
 
     # Set labels with defaults

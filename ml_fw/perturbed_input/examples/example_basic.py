@@ -1,3 +1,4 @@
+"""Generate and plot a perturbed ensemble for one series."""
 import numpy as np
 from perturbed_input import generate_perturbations, plot_ensemble
 

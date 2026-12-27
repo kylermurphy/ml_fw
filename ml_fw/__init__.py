@@ -12,12 +12,14 @@ Modules:
 - profile : Correlation analysis and feature profiling
 - inspect : Model diagnostics and result inspection
 - plot : Visualization for inspection results
-- perturbed_input : ARIMA residual ensemble perturbation for uncertainty quantification
+- perturbed_input : ARIMA residual ensemble perturbation for uncertainty
+  quantification
 
 Quick Start:
 -----------
 >>> from ml_fw import data_io, ml_mod
->>> features, targets = data_io.create(df, feature_columns=[...], target_columns=[...])
+>>> features, targets = data_io.create(
+...     df, feature_columns=[...], target_columns=[...])
 >>> model = ml_mod.train(features, targets, estimator=RandomForestRegressor())
 
 See the README for detailed documentation and examples for each module.

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Correlation matrix with lagged correlation and colinearity."""
 import pandas as pd
-from typing import Optional, Union, Callable
+from typing import Optional, Union
 
 
 def _corrwith(df, f_col,y_col, method, numeric_only):
@@ -52,7 +52,7 @@ def _corrwith(df, f_col,y_col, method, numeric_only):
                                 numeric_only=numeric_only).rename(y)
              for y in y_col],
             axis=1
-        )    
+        )
 
 
 def _prepare_correlation_data(
@@ -76,7 +76,8 @@ def _prepare_correlation_data(
         DataFrame containing both feature and target data when both feature_dat
         and target_dat are lists.
     correlation_index : str, optional
-        Column name to join feature_dat and target_dat on. If None, joins on index.
+        Column name to join feature_dat and target_dat on.
+        If None, joins on index.
 
     Returns
     -------
@@ -86,18 +87,24 @@ def _prepare_correlation_data(
     # Case 1: Both inputs are lists pointing to columns in correlation_dat
     if isinstance(feature_dat, list) and isinstance(target_dat, list):
         if not isinstance(correlation_dat, pd.DataFrame):
-            raise ValueError("correlation_dat must be a DataFrame when both "
-                           "feature_dat and target_dat are lists")
+            raise ValueError(
+                "correlation_dat must be a DataFrame when both "
+                "feature_dat and target_dat are lists"
+            )
         feature_cols = feature_dat
         target_cols = target_dat
         merged_data = correlation_dat[feature_cols + target_cols].copy()
 
     # Case 2: Both inputs are DataFrames/Series
-    elif isinstance(feature_dat, pd.DataFrame) and \
-         isinstance(target_dat, (pd.DataFrame, pd.Series)):
+    elif isinstance(feature_dat, pd.DataFrame) and isinstance(
+        target_dat, (pd.DataFrame, pd.Series)
+    ):
         feature_cols = list(feature_dat.columns)
-        target_cols = list(target_dat.columns) if isinstance(target_dat, pd.DataFrame) \
-                      else [target_dat.name or 0]
+        target_cols = (
+            list(target_dat.columns)
+            if isinstance(target_dat, pd.DataFrame)
+            else [target_dat.name or 0]
+        )
 
         # Set index for joining
         feature_data = feature_dat.copy()
@@ -108,8 +115,9 @@ def _prepare_correlation_data(
             target_data = target_data.set_index(correlation_index)
 
         # Calculate most common index spacing for tolerance
-        index_diffs = (pd.Series(feature_data.index[1:]) -
-                      pd.Series(feature_data.index[:-1]))
+        index_diffs = pd.Series(feature_data.index[1:]) - pd.Series(
+            feature_data.index[:-1]
+        )
         index_resolution = index_diffs.value_counts().index[0]
 
         # Merge with nearest-neighbor based on tolerance
@@ -122,8 +130,10 @@ def _prepare_correlation_data(
             tolerance=index_resolution
         )
     else:
-        raise ValueError("feature_dat and target_dat must be both DataFrames or "
-                       "both lists, not mixed types")
+        raise ValueError(
+            "feature_dat and target_dat must be both DataFrames or "
+            "both lists, not mixed types"
+        )
 
     return feature_cols, target_cols, merged_data
 
@@ -252,7 +262,9 @@ def _add_categorical_correlations(
                 cor_non_category, target_cols, f'{cat_key} != 1'
             )
 
-            result = result.merge(cor_category, left_index=True, right_index=True)
+            result = result.merge(
+                cor_category, left_index=True, right_index=True
+            )
             result = result.merge(
                 cor_non_category, left_index=True, right_index=True, how='left'
             )
@@ -265,9 +277,13 @@ def _add_categorical_correlations(
                 correlation_method, numeric_only
             )
 
-            cor_filtered = _rename_correlations(cor_filtered, target_cols, cat_key)
+            cor_filtered = _rename_correlations(
+                cor_filtered, target_cols, cat_key
+            )
 
-            result = result.merge(cor_filtered, left_index=True, right_index=True)
+            result = result.merge(
+                cor_filtered, left_index=True, right_index=True
+            )
 
     return result
 
@@ -394,4 +410,3 @@ def cor_matrix(
         )
 
     return correlation_result
-

@@ -1,3 +1,4 @@
+"""Residual sampling methods."""
 import numpy as np
 from scipy.stats import gaussian_kde
 
@@ -32,7 +33,9 @@ def _sample_block(
     """
     n = len(residuals)
     if block_length > n:
-        raise ValueError("block_length cannot be larger than the residual length.")
+        raise ValueError(
+            "block_length cannot be larger than the residual length."
+        )
 
     starts = np.arange(0, n - block_length + 1)
     n_blocks = int(np.ceil(n_samples / block_length))
@@ -79,33 +82,45 @@ def _draw_block_indices(
         indexing into any 1-D residual array of length n.
     """
     if block_length > n:
-        raise ValueError("block_length cannot be larger than the residual length.")
+        raise ValueError(
+            "block_length cannot be larger than the residual length."
+        )
 
     starts = np.arange(0, n - block_length + 1)
     n_blocks = int(np.ceil(n_samples / block_length))
-    chosen_starts = rng.choice(starts, size=(n_ensemble, n_blocks), replace=True)
+    chosen_starts = rng.choice(
+        starts, size=(n_ensemble, n_blocks), replace=True
+    )
 
     block_indices = chosen_starts[..., None] + np.arange(block_length)
     return block_indices.reshape(n_ensemble, -1)[:, :n_samples]
 
 
-def _sample_gaussian(residuals, n_samples, block_length, rng, kde, kde_bandwidth):
+def _sample_gaussian(
+    residuals, n_samples, block_length, rng, kde, kde_bandwidth
+):
     mu = np.mean(residuals)
     sigma = np.std(residuals, ddof=1)
     return rng.normal(mu, sigma, n_samples)
 
 
-def _sample_empirical(residuals, n_samples, block_length, rng, kde, kde_bandwidth):
+def _sample_empirical(
+    residuals, n_samples, block_length, rng, kde, kde_bandwidth
+):
     return rng.choice(residuals, size=n_samples, replace=True)
 
 
-def _sample_kde_method(residuals, n_samples, block_length, rng, kde, kde_bandwidth):
+def _sample_kde_method(
+    residuals, n_samples, block_length, rng, kde, kde_bandwidth
+):
     if kde is None:
         kde = gaussian_kde(residuals, bw_method=kde_bandwidth)
     return kde.resample(n_samples, seed=rng).flatten()
 
 
-def _sample_block_method(residuals, n_samples, block_length, rng, kde, kde_bandwidth):
+def _sample_block_method(
+    residuals, n_samples, block_length, rng, kde, kde_bandwidth
+):
     return _sample_block(residuals, n_samples, block_length, rng)
 
 
@@ -153,4 +168,6 @@ def _sample_residuals(
     """
     if method not in _SAMPLERS:
         raise ValueError(f"Unknown sampling method: {method!r}.")
-    return _SAMPLERS[method](residuals, n_samples, block_length, rng, kde, kde_bandwidth)
+    return _SAMPLERS[method](
+        residuals, n_samples, block_length, rng, kde, kde_bandwidth
+    )

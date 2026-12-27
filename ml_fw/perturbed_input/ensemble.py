@@ -1,3 +1,4 @@
+"""Generate ensembles of perturbed time series."""
 import numpy as np
 from typing import Any, Optional
 from scipy.stats import gaussian_kde
@@ -129,7 +130,9 @@ def generate_perturbations(
     if fit_ts is not None:
         fit_ts = _validate_array(fit_ts, "fit_ts")
         if fit_ts.shape[1] != n_series:
-            raise ValueError("fit_ts must have the same number of series as y.")
+            raise ValueError(
+                "fit_ts must have the same number of series as y."
+            )
 
     fit_list = None
     if fit is not None:
@@ -152,42 +155,78 @@ def generate_perturbations(
 
         if fit_ts is not None:
             _source_fit = fit_model(
-                fit_ts[:, j], seasonal=seasonal, m=m, auto_arima_kwargs=auto_arima_kwargs
+                fit_ts[:, j],
+                seasonal=seasonal,
+                m=m,
+                auto_arima_kwargs=auto_arima_kwargs,
             )
         elif fit_list is not None:
             fit_j = fit_list[j]
-            _required = {"model", "fitted", "residuals", "order", "seasonal_order", "aic"}
+            _required = {
+                "model",
+                "fitted",
+                "residuals",
+                "order",
+                "seasonal_order",
+                "aic",
+            }
             missing = _required - set(fit_j)
             if missing:
-                raise ValueError(f"fit dict is missing required keys: {missing}.")
+                raise ValueError(
+                    f"fit dict is missing required keys: {missing}."
+                )
             if len(fit_j["fitted"]) != npts_y:
                 raise ValueError("fit['fitted'] length must match len(y).")
             _source_fit = fit_j
         else:
-            _source_fit = fit_model(y_j, seasonal=seasonal, m=m, auto_arima_kwargs=auto_arima_kwargs)
+            _source_fit = fit_model(
+                y_j,
+                seasonal=seasonal,
+                m=m,
+                auto_arima_kwargs=auto_arima_kwargs,
+            )
 
         residuals = _source_fit["residuals"]
 
         needs_diagnostics = method == "auto" or block_length is None
-        characterization = characterize_residuals(residuals) if needs_diagnostics else None
+        characterization = (
+            characterize_residuals(residuals) if needs_diagnostics else None
+        )
 
-        series_method = characterization["recommended_method"] if method == "auto" else method
-        series_block_length = block_length if block_length is not None else characterization["block_length"]
+        series_method = (
+            characterization["recommended_method"]
+            if method == "auto"
+            else method
+        )
+        series_block_length = (
+            block_length
+            if block_length is not None
+            else characterization["block_length"]
+        )
 
         if verbose:
             noise_source = "fit_ts" if fit_ts is not None else "y"
             print(f"Series {j}:")
             print(f"  Noise source     : {noise_source}")
-            print(f"  ARIMA order      : {_source_fit['order']}  seasonal: {_source_fit['seasonal_order']}")
+            print(
+                f"  ARIMA order      : {_source_fit['order']}"
+                f"  seasonal: {_source_fit['seasonal_order']}"
+            )
             print(f"  Sampling method  : {series_method}")
             print(f"  Block length     : {series_block_length}")
 
         # Fit KDE once per series — gaussian_kde involves bandwidth
         # estimation and matrix factorisation, so re-fitting per ensemble
         # member would be wasteful.
-        fitted_kde = gaussian_kde(residuals, bw_method=kde_bandwidth) if series_method == "kde" else None
+        fitted_kde = (
+            gaussian_kde(residuals, bw_method=kde_bandwidth)
+            if series_method == "kde"
+            else None
+        )
 
-        series_info.append((y_j, residuals, series_method, series_block_length, fitted_kde))
+        series_info.append(
+            (y_j, residuals, series_method, series_block_length, fitted_kde)
+        )
 
         if fitted_values is not None:
             fitted_values.append(_source_fit["fitted"])
@@ -197,11 +236,23 @@ def generate_perturbations(
     ensemble = np.empty((n_ensemble, npts_y, n_series))
     block_indices_cache: dict[int, np.ndarray] = {}
 
-    for j, (y_j, residuals, series_method, series_block_length, fitted_kde) in enumerate(series_info):
+    for j, (
+        y_j,
+        residuals,
+        series_method,
+        series_block_length,
+        fitted_kde,
+    ) in enumerate(series_info):
         if series_method == "block":
             block_matrix = block_indices_cache.setdefault(
                 series_block_length,
-                _draw_block_indices(len(residuals), npts_y, series_block_length, rng, n_ensemble),
+                _draw_block_indices(
+                    len(residuals),
+                    npts_y,
+                    series_block_length,
+                    rng,
+                    n_ensemble,
+                ),
             )
             sampled = residuals[block_matrix]
         else:
@@ -221,7 +272,7 @@ def generate_perturbations(
         # Stack fitted values the same way as ensemble: (npts_fit, n_series)
         assert fitted_values is not None  # guaranteed by return_fitted flag
         fitted_array = np.stack(fitted_values, axis=1)
-        # Squeeze trailing series axis if was_1d (to match ensemble's squeezing)
+        # Squeeze trailing series axis if was_1d (to match ensemble)
         fitted_out = fitted_array[:, 0] if was_1d else fitted_array
         ensemble_out = ensemble[..., 0] if was_1d else ensemble
         return (ensemble_out, fitted_out)

@@ -10,17 +10,17 @@ import pandas as pd
 import warnings
 
 
-def _apply_log_transformation(dataframe: pd.DataFrame, 
+def _apply_log_transformation(dataframe: pd.DataFrame,
                               log_columns: list[str]) -> pd.DataFrame:
     """Apply log10 transformation to specified columns.
-    
+
     Parameters
     ----------
     dataframe : pd.DataFrame
         Input dataframe to transform.
     log_columns : list[str]
         Columns to apply log10 transformation.
-        
+
     Returns
     -------
     pd.DataFrame
@@ -36,19 +36,20 @@ def _apply_log_transformation(dataframe: pd.DataFrame,
     return result
 
 
-def _apply_cyclical_transformation(dataframe: pd.DataFrame, 
-                                   cyclical_columns: list[str]) -> pd.DataFrame:
+def _apply_cyclical_transformation(
+    dataframe: pd.DataFrame, cyclical_columns: list[str]
+) -> pd.DataFrame:
     """Convert cyclical columns (local time, longitude) to cos/sin components.
-    
+
     Prevents discontinuities at 360°→0° or 24h→0h boundaries.
-    
+
     Parameters
     ----------
     dataframe : pd.DataFrame
         Input dataframe to transform.
     cyclical_columns : list[str]
         Columns to convert to cyclical representation.
-        
+
     Returns
     -------
     pd.DataFrame
@@ -60,19 +61,25 @@ def _apply_cyclical_transformation(dataframe: pd.DataFrame,
             max_value = result[column].max()
             # Determine scale: 360° for angles, 24h for time
             scale = 360.0 if max_value > 24 else 24.0
-            result[f'cos_{column}'] = np.cos(result[column] * 2 * np.pi / scale)
-            result[f'sin_{column}'] = np.sin(result[column] * 2 * np.pi / scale)
+            result[f'cos_{column}'] = np.cos(
+                result[column] * 2 * np.pi / scale
+            )
+            result[f'sin_{column}'] = np.sin(
+                result[column] * 2 * np.pi / scale
+            )
             result = result.drop(columns=column)
         except (ValueError, KeyError, TypeError) as e:
-            warnings.warn(f'Could not convert {column} to cyclical: {type(e).__name__}')
+            warnings.warn(
+                f'Could not convert {column} to cyclical: {type(e).__name__}'
+            )
     return result
 
 
-def _validate_required_columns(dataframe: pd.DataFrame, 
+def _validate_required_columns(dataframe: pd.DataFrame,
                                feature_columns: list[str],
                                target_columns: list[str]) -> None:
     """Validate that required columns exist in the dataframe.
-    
+
     Parameters
     ----------
     dataframe : pd.DataFrame
@@ -81,7 +88,7 @@ def _validate_required_columns(dataframe: pd.DataFrame,
         Required feature columns.
     target_columns : list[str]
         Required target columns.
-        
+
     Raises
     ------
     TypeError
@@ -89,26 +96,32 @@ def _validate_required_columns(dataframe: pd.DataFrame,
     ValueError
         If required columns don't exist in dataframe.
     """
-    if not isinstance(feature_columns, list) or not isinstance(target_columns, list):
-        raise TypeError('feature_columns and target_columns must both be lists')
-    
+    if not isinstance(feature_columns, list) or not isinstance(
+        target_columns, list
+    ):
+        raise TypeError(
+            'feature_columns and target_columns must both be lists'
+        )
+
     all_required = set(feature_columns + target_columns)
     missing = all_required - set(dataframe.columns)
     if missing:
         raise ValueError(f'Missing columns in dataframe: {missing}')
 
 
-def create(dataframe: pd.DataFrame, 
-               feature_columns: list[str],
-               target_columns: list[str],
-               log_columns: list[str] | None = None, 
-               cyclical_columns: list[str] | None = None,
-               time_column: list[str] | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+def create(
+    dataframe: pd.DataFrame,
+    feature_columns: list[str],
+    target_columns: list[str],
+    log_columns: list[str] | None = None,
+    cyclical_columns: list[str] | None = None,
+    time_column: list[str] | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Create feature and target datasets for ML models.
-    
+
     Handles feature engineering including log transformation and cyclical
-    variable encoding (for local time and longitude), commonly used in heliophysics 
-    and similar domains.
+    variable encoding (for local time and longitude), commonly used in
+    heliophysics and similar domains.
 
     Parameters
     ----------
@@ -142,45 +155,47 @@ def create(dataframe: pd.DataFrame,
     """
     # Validate inputs upfront
     _validate_required_columns(dataframe, feature_columns, target_columns)
-    
+
     # Build column list for initial selection
     selected_columns = feature_columns + target_columns
     if time_column is not None:
         selected_columns.extend(time_column)
     if cyclical_columns is not None:
         selected_columns.extend(cyclical_columns)
-    
+
     # Select and clean data (drop initial NaNs)
     result = dataframe[selected_columns].dropna().copy()
-    
+
     # Apply transformations
     if log_columns is not None:
         result = _apply_log_transformation(result, log_columns)
-    
+
     if cyclical_columns is not None:
         result = _apply_cyclical_transformation(result, cyclical_columns)
-    
+
     # Remove infinite and remaining NaN values (more efficient than original)
-    result = result[~np.isinf(result.select_dtypes(include=[np.number])).any(axis=1)]
+    result = result[
+        ~np.isinf(result.select_dtypes(include=[np.number])).any(axis=1)
+    ]
     result = result.dropna()
-    
+
     # Extract targets and remove from features
     targets = result[target_columns].copy()
     features = result.drop(columns=target_columns)
-    
+
     return features, targets
 
 
 def _calculate_timeseries_tolerance(time_series: pd.Series) -> pd.Timedelta:
     """Calculate default tolerance for time-series alignment.
-    
+
     Uses the mode (most common) time resolution to estimate tolerance.
-    
+
     Parameters
     ----------
     time_series : pd.Series
         Time series to analyze.
-        
+
     Returns
     -------
     pd.Timedelta
@@ -189,20 +204,22 @@ def _calculate_timeseries_tolerance(time_series: pd.Series) -> pd.Timedelta:
     resolution = time_series.reset_index(drop=True).diff().mode()
     if resolution.empty:
         return pd.Timedelta(1, unit='seconds')
-    
+
     resolution_seconds = resolution.iloc[0].total_seconds()
     return pd.Timedelta(resolution_seconds / 2 + 1, unit='seconds')
 
 
-def feat_shift(dataframe: pd.DataFrame,
-                   time_column: str = 'DateTime',
-                   periods: list[int] | int | None = None,
-                   unit: str = 'min',
-                   tolerance: pd.Timedelta | None = None,
-                   drop_original: bool = False,
-                   drop_na: bool = True) -> pd.DataFrame:
+def feat_shift(
+    dataframe: pd.DataFrame,
+    time_column: str = 'DateTime',
+    periods: list[int] | int | None = None,
+    unit: str = 'min',
+    tolerance: pd.Timedelta | None = None,
+    drop_original: bool = False,
+    drop_na: bool = True,
+) -> pd.DataFrame:
     """Create time-lagged features for time-series data.
-    
+
     Shifts feature data in time to create lagged versions for use in
     predictive models. Optimized with early validation and minimal copying.
 
@@ -224,7 +241,8 @@ def feat_shift(dataframe: pd.DataFrame,
         If True, drop original feature columns and keep only shifted versions.
         Default is False.
     drop_na : bool, optional
-        If True, drop rows with NaN values created by shifting. Default is True.
+        If True, drop rows with NaN values created by shifting.
+        Default is True.
 
     Returns
     -------
@@ -249,7 +267,7 @@ def feat_shift(dataframe: pd.DataFrame,
             raise TypeError('All periods must be integers')
     else:
         raise TypeError('periods must be an int or list of ints')
-    
+
     # Handle time column as index BEFORE validation
     # Save original index for restoration
     reset_time_index = False
@@ -261,35 +279,42 @@ def feat_shift(dataframe: pd.DataFrame,
         reset_time_index = True
     else:
         working_df = dataframe
-    
+
     # Validate time column exists NOW (after index handling)
     if actual_time_col not in working_df.columns:
-        raise KeyError(f'Time column "{actual_time_col}" not found in dataframe')
-    
+        raise KeyError(
+            f'Time column "{actual_time_col}" not found in dataframe'
+        )
+
     # Only copy working_df once, after validation
     working_df = working_df.copy()
-    
+
     # Get time series (no copy needed - not modifying original)
     time_series = working_df[actual_time_col]
-    
+
     # Get feature columns (all except time)
-    feature_columns = [col for col in working_df.columns if col != actual_time_col]
-    
+    feature_columns = [
+        col for col in working_df.columns if col != actual_time_col
+    ]
+
     # Calculate tolerance once
     if tolerance is None:
         tolerance = _calculate_timeseries_tolerance(time_series)
-    
+
     # Sort by time for efficient merge_asof (this is critical for performance)
     working_df = working_df.sort_values(actual_time_col).reset_index(drop=True)
     time_series = working_df[actual_time_col]
-    
+
     # Create lagged versions - minimize copying
     result = working_df.copy()
     for period in periods:
-        # Create minimal lagged dataframe (only time + features, no unnecessary copies)
+        # Create minimal lagged dataframe
+        # (only time + features, no unnecessary copies)
         lagged_df = working_df[[actual_time_col] + feature_columns].copy()
-        lagged_df[actual_time_col] = time_series + pd.Timedelta(period, unit=unit)
-        
+        lagged_df[actual_time_col] = time_series + pd.Timedelta(
+            period, unit=unit
+        )
+
         # Better suffix naming (database/naming-friendly)
         suffix = f'_lag{period}{unit}'
         result = pd.merge_asof(
@@ -299,10 +324,10 @@ def feat_shift(dataframe: pd.DataFrame,
             suffixes=('', suffix),
             tolerance=tolerance
         )
-    
+
     # Restore original index
     result.index = original_index
-    
+
     # Cleanup columns
     if reset_time_index:
         result = result.drop(columns=actual_time_col)
@@ -310,5 +335,5 @@ def feat_shift(dataframe: pd.DataFrame,
         result = result.drop(columns=feature_columns)
     if drop_na:
         result = result.dropna()
-    
+
     return result

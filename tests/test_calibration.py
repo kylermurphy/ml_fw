@@ -1,4 +1,6 @@
 """Tests for ml_fw.calibration."""
+import warnings
+
 import numpy as np
 import pytest
 
@@ -9,6 +11,7 @@ from ml_fw.calibration import (
     rank_histogram,
     score_ensemble,
     spread_skill,
+    tune_scale,
 )
 
 
@@ -121,3 +124,89 @@ def test_invalid_scores_input_raises():
         coverage(ensemble, obs, 1.0)
     with pytest.raises(ValueError, match="19 members can't represent"):
         coverage(ensemble, obs, 0.95)
+
+
+# ---------------------------------------------------------------------------
+# tune_scale
+# ---------------------------------------------------------------------------
+
+def make_problem(response, input_error, n_times=1500, seed=0):
+    """Return forecast(scale) and obs for a model with noisy inputs."""
+    rng = np.random.default_rng(seed)
+    truth = np.zeros(n_times)
+    steps = rng.normal(size=n_times)
+    for i in range(1, n_times):
+        truth[i] = 0.9 * truth[i - 1] + steps[i]
+    measured = truth + input_error * rng.normal(size=n_times)
+    noise = rng.normal(size=(40, n_times))
+    return lambda s: response(measured + s * noise), response(truth)
+
+
+@pytest.mark.parametrize("metric", ["crps", "spread_skill"])
+@pytest.mark.parametrize(
+    "response", [lambda x: 2 * x, lambda x: 10 * np.tanh(x / 1.5)],
+    ids=["linear", "saturating"]
+)
+def test_tune_scale_recovers_a_known_scale(response, metric):
+    """The best scale should match the true input error."""
+    forecast, obs = make_problem(response, input_error=0.5)
+    scales = np.arange(0, 1.6, 0.125)
+    result = tune_scale(forecast, obs, scales, metric=metric)
+    assert result["best_scale"] == pytest.approx(0.5, abs=0.13)
+    held_out = result["holdout"].loc[result["best_scale"]]
+    assert held_out["ratio"] == pytest.approx(1, abs=0.15)
+    assert list(result["tuning"].index) == list(scales)
+
+
+def test_tune_scale_ignores_the_holdout_when_choosing():
+    """Changing the held-out observations should not change the choice."""
+    forecast, obs = make_problem(lambda x: x, input_error=0.5, n_times=1000)
+    scales = [0.25, 0.5, 0.75, 1.0]
+    first = tune_scale(forecast, obs, scales, holdout=0.4)
+    changed = obs.copy()
+    changed[600:] += 50
+    second = tune_scale(forecast, changed, scales, holdout=0.4)
+    assert first["best_scale"] == second["best_scale"]
+    assert first["tuning"].equals(second["tuning"])
+    assert not first["holdout"].equals(second["holdout"])
+
+
+def test_tune_scale_is_repeatable_and_sorts_scales():
+    """The same forecast should give the same answer in any scale order."""
+    forecast, obs = make_problem(lambda x: x, input_error=0.5, n_times=400)
+    first = tune_scale(forecast, obs, [0.25, 0.5, 1.0], holdout=0)
+    second = tune_scale(forecast, obs, [1.0, 0.25, 0.5, 0.5], holdout=0)
+    assert first["best_scale"] == second["best_scale"]
+    assert first["tuning"].equals(second["tuning"])
+    assert first["holdout"] is None
+
+
+@pytest.mark.parametrize(
+    "scales, side", [([0.05, 0.1, 0.2], "largest"), ([1, 2, 3], "smallest")]
+)
+def test_tune_scale_warns_at_the_edge(scales, side):
+    """An optimum at the end of the range should be reported."""
+    forecast, obs = make_problem(lambda x: x, input_error=0.5)
+    with pytest.warns(UserWarning, match=f"is the {side} one tried"):
+        tune_scale(forecast, obs, scales)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        tune_scale(forecast, obs, [0.1, 0.5, 2.0])
+
+
+def test_tune_scale_rejects_bad_input():
+    """Bad settings and forecast shapes should be rejected."""
+    forecast, obs = make_problem(lambda x: x, 0.5, n_times=100)
+    with pytest.raises(ValueError, match="metric must be"):
+        tune_scale(forecast, obs, [0, 1], metric="rmse")
+    with pytest.raises(ValueError, match="holdout must be"):
+        tune_scale(forecast, obs, [0, 1], holdout=1)
+    for scales in ([1], [1, 1], [-1, 1], [0, np.nan]):
+        with pytest.raises(ValueError, match="scales must"):
+            tune_scale(forecast, obs, scales)
+    with pytest.raises(ValueError, match="forecast must return"):
+        tune_scale(lambda s: forecast(s).T, obs, [0, 1])
+    gappy = obs.copy()
+    gappy[70:] = np.nan
+    with pytest.raises(ValueError, match="holdout period has no"):
+        tune_scale(forecast, gappy, [0, 1])

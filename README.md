@@ -41,7 +41,8 @@ ml_fw/
 ├── profile.py              Correlation matrix profiling
 ├── inspect/                Model result inspection (binned/rolling diagnostics)
 ├── plot/                   Plotting tools for inspection results
-└── perturbed_input/        ARIMA residual ensemble perturbation
+├── perturbed_input/        ARIMA residual ensemble perturbation
+└── calibration/            Ensemble verification scores and scale tuning
 ```
 
 ---
@@ -190,13 +191,44 @@ ensemble = generate_perturbations(
     y=time_series,
     n_ensemble=100,
     method='auto',
+    scale=1.0,  # perturbation size relative to the ARIMA residuals
     seed=42
 )
 ```
 
-**Main functions:** `generate_perturbations()`, `fit_model()`, `characterize_residuals()`, `plot_ensemble()`, `plot_residual_diagnostics()`
+**Main functions:** `generate_perturbations()`, `rescale_ensemble()`, `check_ensemble_spread()`, `fit_model()`, `characterize_residuals()`, `plot_ensemble()`, `plot_residual_diagnostics()`
 
 **Full documentation:** [ml_fw/perturbed_input/README.md](ml_fw/perturbed_input/README.md)
+
+---
+
+### `calibration` — Ensemble Scores and Scale Tuning
+
+Scores ensemble forecasts against observations (fair CRPS, rank histogram, PIT, coverage, spread–skill) and finds the perturbation scale that gives calibrated forecasts. Works with any model.
+
+```python
+import numpy as np
+from ml_fw.calibration import tune_scale
+from ml_fw.perturbed_input import generate_perturbations, rescale_ensemble
+
+ensemble = generate_perturbations(driver, n_ensemble=39, seed=42)
+
+def forecast(scale):
+    inputs = rescale_ensemble(driver, ensemble, scale)
+    return model.predict(inputs.reshape(-1, 1)).reshape(inputs.shape)
+
+result = tune_scale(forecast, obs, scales=np.arange(0, 2.1, 0.25))
+print(result['best_scale'])
+print(result['holdout'])  # scores on data not used to choose the scale
+```
+
+**Example:** [example_tune_scale.py](ml_fw/calibration/examples/example_tune_scale.py) trains a model on simulated solar wind data, tunes the scale and plots the result:
+
+![Mean CRPS against perturbation scale, and rank histograms at scale 1 and at the tuned scale](docs/images/tune_scale.png)
+
+**Main functions:** `tune_scale()`, `score_ensemble()`, `fair_crps()`, `rank_histogram()`, `pit_values()`, `coverage()`, `spread_skill()`
+
+**Full documentation:** [ml_fw/calibration/README.md](ml_fw/calibration/README.md)
 
 ---
 
@@ -214,7 +246,7 @@ For verbose output:
 pytest -v
 ```
 
-Note: The current test suite covers the `perturbed_input` module. Other modules are documented but not yet covered by automated tests.
+Note: The current test suite covers `perturbed_input`, `calibration` and the OMNI data loader. Other modules are documented but not yet covered by automated tests.
 
 ---
 

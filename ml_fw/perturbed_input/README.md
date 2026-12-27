@@ -18,6 +18,7 @@ This is useful for uncertainty quantification, sensitivity testing, and time-ser
 - Empirical bootstrap sampling
 - Kernel density estimation sampling
 - Moving block bootstrap sampling
+- Adjustable perturbation size (`scale`), without refitting
 - Ensemble perturbation generation (single or multi-series, vectorized)
 - Block-sharing for co-perturbed series (time-aligned ensembles)
 - Residual diagnostic plotting
@@ -68,12 +69,13 @@ where:
 
 Each perturbed ensemble member is generated as:
 
-    y_i = y + e_i
+    y_i = y + scale * e_i
 
 where:
 
 - `y` is the original input signal
 - `e_i` is a newly sampled residual sequence
+- `scale` sets the perturbation size (1 by default)
 
 When `fit_ts` is provided, the residuals are derived from a separate reference
 series rather than from `y` itself, but the sampled residuals are still added
@@ -85,7 +87,7 @@ to `y`.
 
 ### Single-Series Input
 
-    from perturbed_input import generate_perturbations
+    from ml_fw.perturbed_input import generate_perturbations
 
     ensemble = generate_perturbations(
         y=data,
@@ -144,7 +146,7 @@ When `y` is 2-D, each column is treated as an independent time series: fit, diag
 
     import pandas as pd
 
-    from perturbed_input import generate_perturbations
+    from ml_fw.perturbed_input import generate_perturbations
 
     df = pd.read_csv("data.csv")
 
@@ -192,6 +194,8 @@ The package can be used with any field that produces ordered numerical observati
         auto_arima_kwargs=None,
         kde_bandwidth=None,
         fit_ts=None,
+        return_fitted=False,
+        scale=1.0,
     )
 
 Generates an ensemble of perturbed time series.
@@ -213,6 +217,7 @@ Generates an ensemble of perturbed time series.
 | `kde_bandwidth` | float, str, or None | Bandwidth for KDE sampling: `'scott'`, `'silverman'`, or a scalar float. Only used when method is `'kde'`. |
 | `fit_ts` | array-like or None | Reference time series used to derive the residual noise model. 1-D array `(n,)` or 2-D array `(npts_fit, n_series)` with the same shape convention as `y`. ARIMA is fitted to `fit_ts` (per series) and its residuals are sampled and added to `y`. May have a different length than `y`, but must have the same number of series. Cannot be used with `fit`. |
 | `return_fitted` | bool | If True, return both the ensemble and the ARIMA fitted values as a tuple `(ensemble, fitted)`. Default is False (return only the ensemble array). |
+| `scale` | float or sequence of float | Perturbation size relative to the sampled residuals. 1 uses them as they are, 0 returns copies of `y`. One number, or one per series in column order. |
 
 ### Supported Methods
 
@@ -302,7 +307,7 @@ The per-series ARIMA fitting, diagnostics, and (when needed) KDE setup remain a 
 
 By default (`return_fitted=False`):
 - A NumPy array with shape `(n_ensemble, n)` when `y` is 1-D, or `(n_ensemble, npts, n_series)` when `y` is 2-D.
-- Each ensemble member is `y + sampled_residuals`.
+- Each ensemble member is `y + scale * sampled_residuals`.
 
 When `return_fitted=True`:
 - A tuple `(ensemble, fitted)` where `ensemble` has the shape above and `fitted` is the in-sample ARIMA fitted values.
@@ -311,11 +316,40 @@ When `return_fitted=True`:
 
 ---
 
+## Perturbation Scale
+
+By default the perturbations are as large as the ARIMA residuals. `scale` makes them larger or smaller:
+
+```python
+from ml_fw.perturbed_input import (
+    check_ensemble_spread,
+    fit_model,
+    generate_perturbations,
+    rescale_ensemble,
+)
+
+fit = fit_model(y)
+ensemble = generate_perturbations(y, fit=fit, scale=0.5, seed=42)
+
+# Resize an ensemble you already have. This one now has an overall scale of 1.
+doubled = rescale_ensemble(y, ensemble, scale=2)
+```
+
+For several series, pass one scale per column: `scale=[0.5, 1.2, 1.0]`.
+
+`rescale_ensemble` keeps the same random draws, so it gives the ensemble that `generate_perturbations` would return with that scale and the same seed. Its `scale` multiplies the perturbations already in the ensemble.
+
+`check_ensemble_spread(y, ensemble, fit, scale)` confirms that the perturbations have the size you asked for. It returns `expected_std`, `actual_std`, `ratio` and `mean_shift`, with one value per series. The ratio should be close to 1, or slightly above it for `method="kde"`.
+
+**Choosing the scale:** compare forecasts with observations. [`ml_fw.calibration`](../calibration/README.md) has the scores and a search, `tune_scale`, with a worked example.
+
+---
+
 ## ARIMA Model Fitting
 
 The `fit_model` function fits an ARIMA model to the input signal.
 
-    from perturbed_input import fit_model
+    from ml_fw.perturbed_input import fit_model
 
     fit = fit_model(
         y=data,
@@ -345,7 +379,7 @@ The ARIMA model is selected automatically using:
 
 Residuals are analyzed using the `characterize_residuals` function.
 
-    from perturbed_input import characterize_residuals
+    from ml_fw.perturbed_input import characterize_residuals
 
     stats = characterize_residuals(residuals)
 
@@ -651,7 +685,7 @@ The module includes plotting utilities for residual diagnostics and ensemble vis
 
 ### Residual Diagnostic Plot
 
-    from perturbed_input import plot_residual_diagnostics
+    from ml_fw.perturbed_input import plot_residual_diagnostics
 
     plot_residual_diagnostics(
         x=None,
@@ -679,7 +713,7 @@ These plots help determine whether the residuals are:
 
 ### Ensemble Plot
 
-    from perturbed_input import plot_ensemble
+    from ml_fw.perturbed_input import plot_ensemble
     import matplotlib.pyplot as plt
 
     ax = plot_ensemble(
@@ -715,7 +749,7 @@ call it per series:
 
 ### Ensemble Statistics
 
-    from perturbed_input import compute_ensemble_stats
+    from ml_fw.perturbed_input import compute_ensemble_stats
 
     stats = compute_ensemble_stats(x=None, y=data, ensemble=ensemble)
 
@@ -768,7 +802,7 @@ Both calls will generate the same perturbation ensemble.
 
     import numpy as np
 
-    from perturbed_input import (
+    from ml_fw.perturbed_input import (
         fit_model,
         characterize_residuals,
         generate_perturbations,

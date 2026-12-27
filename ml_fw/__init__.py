@@ -14,6 +14,7 @@ Modules:
 - plot : Visualization for inspection results
 - perturbed_input : ARIMA residual ensemble perturbation for uncertainty
   quantification
+- calibration : Ensemble verification scores and perturbation scale tuning
 
 Quick Start:
 -----------
@@ -33,6 +34,7 @@ from . import profile  # noqa: F401
 from . import inspect  # noqa: F401
 from . import plot  # noqa: F401
 from . import perturbed_input  # noqa: F401
+from . import calibration  # noqa: F401
 
 __all__ = [
     "data",
@@ -42,4 +44,5 @@ __all__ = [
     "inspect",
     "plot",
     "perturbed_input",
+    "calibration",
 ]

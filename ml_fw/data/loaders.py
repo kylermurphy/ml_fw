@@ -75,7 +75,9 @@ def omni(start: str | pd.Timestamp, end: str | pd.Timestamp) -> pd.DataFrame:
     start : str or pd.Timestamp
         Start date (inclusive), e.g. '2015-01-01' or pd.Timestamp(...).
     end : str or pd.Timestamp
-        End date (inclusive), e.g. '2015-12-31' or pd.Timestamp(...).
+        End date (inclusive), e.g. '2015-12-31' or pd.Timestamp(...). A date
+        without a time, or a time of exactly midnight, includes that whole
+        day. Any other time, e.g. '2015-12-31 06:00', ends at that time.
 
     Returns
     -------
@@ -90,6 +92,8 @@ def omni(start: str | pd.Timestamp, end: str | pd.Timestamp) -> pd.DataFrame:
     """
     start_ts = pd.Timestamp(start)
     end_ts = pd.Timestamp(end)
+    if end_ts == end_ts.normalize():
+        end_ts += pd.Timedelta(hours=23)  # last hourly record of the day
 
     if start_ts > end_ts:
         raise ValueError(f"start ({start_ts}) must be <= end ({end_ts})")

@@ -157,6 +157,26 @@ def test_omni_slicing_by_date(mock_read_csv):
     assert result.index[-1].date() == pd.Timestamp("2015-01-15").date()
 
 
+@pytest.mark.parametrize(
+    "end, last",
+    [
+        ("2015-01-02", "2015-01-02 23:00"),
+        (pd.Timestamp("2015-01-02"), "2015-01-02 23:00"),
+        ("2015-01-02 06:00", "2015-01-02 06:00"),
+        ("2015-01-01", "2015-01-01 23:00"),
+    ],
+)
+@patch("ml_fw.data.loaders.pd.read_csv")
+def test_omni_end_date_is_inclusive(mock_read_csv, end, last):
+    """A plain end date should keep all of that day's hours."""
+    mock_read_csv.return_value = make_synthetic_omni(2015, n_rows=72)
+
+    result = omni("2015-01-01", end)
+
+    assert result.index[0] == pd.Timestamp("2015-01-01")
+    assert result.index[-1] == pd.Timestamp(last)
+
+
 @patch("ml_fw.data.loaders.pd.read_csv")
 def test_omni_datetime_index_hourly(mock_read_csv):
     """Test that returned index is hourly DatetimeIndex."""

@@ -285,7 +285,7 @@ def test_fit_ts_different_length_produces_correct_shape():
 
 
 def test_fit_ts_and_fit_together_raises():
-    """fit and fit_ts together should be rejected."""
+    """Passing both fit and fit_ts should be rejected."""
     y = make_ar1(n=100)
     with pytest.raises(ValueError, match="cannot both be provided"):
         generate_perturbations(y, fit=fit_model(y), fit_ts=make_ar1(n=200))

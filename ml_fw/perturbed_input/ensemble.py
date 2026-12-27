@@ -1,9 +1,14 @@
 """Generate ensembles of perturbed time series."""
 import numpy as np
-from typing import Any, Optional
+from typing import Any, Optional, Sequence
 from scipy.stats import gaussian_kde
 
-from .utils import VALID_METHODS, _validate_array
+from .utils import (
+    VALID_METHODS,
+    _validate_array,
+    _validate_ensemble,
+    _validate_scale,
+)
 from .fit import fit_model
 from .diagnostics import characterize_residuals
 from .sampling import _sample_residuals, _draw_block_indices
@@ -23,6 +28,7 @@ def generate_perturbations(
     kde_bandwidth: "float | str | None" = None,
     fit_ts: Optional[np.ndarray] = None,
     return_fitted: bool = False,
+    scale: "float | Sequence[float]" = 1.0,
 ) -> "np.ndarray | tuple[np.ndarray, np.ndarray]":
     """
     Generate an ensemble of perturbed time series.
@@ -79,6 +85,12 @@ def generate_perturbations(
         ensemble array. Fitted values use the same shape convention as y:
         (npts_fit,) for 1D y, or (npts_fit, n_series) for 2D y. When fit_ts
         is provided, fitted values match fit_ts's length, not y's.
+    scale : float or sequence of float, optional
+        Size of the perturbations relative to the sampled residuals. 1
+        (default) uses the residuals as they are, 0.5 halves them and 0 gives
+        copies of y. Pass one number for every series, or one per series in
+        column order. ml_fw.calibration.tune_scale can choose it from
+        observations.
 
     Returns
     -------
@@ -86,7 +98,7 @@ def generate_perturbations(
         If return_fitted is False (default):
             Ensemble array. Shape (n_ensemble, n) when y is 1D, or
             (n_ensemble, npts_y, n_series) when y is 2D. Each member is
-            y + sampled_residuals.
+            y + scale * sampled_residuals.
         If return_fitted is True:
             Tuple (ensemble, fitted) where ensemble has the shape above and
             fitted is the in-sample ARIMA fitted values (shape matching y's
@@ -142,6 +154,8 @@ def generate_perturbations(
                 "fit must supply one fit dict per series in y "
                 f"({n_series} required, got {len(fit_list)})."
             )
+
+    scales = _validate_scale(scale, n_series)
 
     rng = np.random.default_rng(seed)
 
@@ -266,7 +280,7 @@ def generate_perturbations(
                 kde_bandwidth=kde_bandwidth,
             ).reshape(n_ensemble, npts_y)
 
-        ensemble[:, :, j] = y_j + sampled
+        ensemble[:, :, j] = y_j + scales[j] * sampled
 
     if return_fitted:
         # Stack fitted values the same way as ensemble: (npts_fit, n_series)
@@ -278,3 +292,40 @@ def generate_perturbations(
         return (ensemble_out, fitted_out)
     else:
         return ensemble[..., 0] if was_1d else ensemble
+
+
+def rescale_ensemble(
+    y: np.ndarray,
+    ensemble: np.ndarray,
+    scale: "float | Sequence[float]",
+) -> np.ndarray:
+    """
+    Resize the perturbations of an existing ensemble.
+
+    Gives the ensemble that generate_perturbations would return with the same
+    seed and this scale, without refitting or resampling. Use it to try many
+    scales on the same random draws.
+
+    Parameters
+    ----------
+    y : np.ndarray
+        The series that was perturbed, with shape (n,) or (npts_y, n_series).
+    ensemble : np.ndarray
+        Output of generate_perturbations for y, with shape (n_ensemble, n) or
+        (n_ensemble, npts_y, n_series).
+    scale : float or sequence of float
+        Factor applied to the perturbations already in the ensemble. An
+        ensemble made with scale=0.5 and rescaled by 2 therefore has an
+        overall scale of 1. One number, or one per series in column order.
+
+    Returns
+    -------
+    np.ndarray
+        New array with the shape of ensemble: y + scale * (ensemble - y).
+    """
+    was_1d = np.asarray(y).ndim == 1
+    y = _validate_array(y, "y")
+    ensemble = _validate_ensemble(y, ensemble, was_1d)
+    scales = _validate_scale(scale, y.shape[1])
+    rescaled = y + scales * (ensemble - y)
+    return rescaled[..., 0] if was_1d else rescaled

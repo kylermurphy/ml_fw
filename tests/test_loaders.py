@@ -1,6 +1,6 @@
 """Tests for ml_fw.data.loaders.omni()."""
 
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 import pandas as pd
 import numpy as np
 import pytest
@@ -9,11 +9,11 @@ from ml_fw.data import omni
 
 
 def make_synthetic_omni(year, n_rows=24):
-    """Create a small synthetic OMNI2 DataFrame (n_rows hourly records for a year)."""
+    """Create a synthetic OMNI2 DataFrame (n_rows hourly records)."""
     data = {
         "year": [year] * n_rows,
-        "doy": list(range(1, n_rows + 1)),
-        "hour": list(range(n_rows)) % 24,
+        "doy": [1 + i // 24 for i in range(n_rows)],
+        "hour": [i % 24 for i in range(n_rows)],
         "bartels_rotation": np.full(n_rows, 2500.0),
         "imf_sc_id": np.full(n_rows, 71.0),
         "plasma_sc_id": np.full(n_rows, 71.0),
@@ -89,9 +89,9 @@ def test_omni_single_year(mock_read_csv):
 
     # Check result shape and index
     assert result.shape[0] == 10
-    assert result.shape[1] == 55  # All 55 OMNI2 fields
+    assert result.shape[1] == 52  # 55 OMNI2 fields less year/doy/hour
     assert isinstance(result.index, pd.DatetimeIndex)
-    assert result.index.freq == "h"  # Hourly
+    assert pd.infer_freq(result.index) == "h"  # Hourly
 
     # Check time columns dropped
     assert "year" not in result.columns
@@ -106,7 +106,7 @@ def test_omni_multi_year(mock_read_csv):
     df_2016 = make_synthetic_omni(2016, n_rows=12)
     mock_read_csv.side_effect = [df_2015, df_2016]
 
-    result = omni("2015-06-01", "2016-06-30")
+    result = omni("2015-01-01", "2016-06-30")
 
     # Check both years were fetched
     assert mock_read_csv.call_count == 2
@@ -147,7 +147,7 @@ def test_omni_fill_values_replaced(mock_read_csv):
 @patch("ml_fw.data.loaders.pd.read_csv")
 def test_omni_slicing_by_date(mock_read_csv):
     """Test that date-range slicing works correctly."""
-    df = make_synthetic_omni(2015, n_rows=24)
+    df = make_synthetic_omni(2015, n_rows=20 * 24)
     mock_read_csv.return_value = df
 
     result = omni("2015-01-02", "2015-01-15")
@@ -155,6 +155,26 @@ def test_omni_slicing_by_date(mock_read_csv):
     # Result should only contain rows within the requested range
     assert result.index[0].date() == pd.Timestamp("2015-01-02").date()
     assert result.index[-1].date() == pd.Timestamp("2015-01-15").date()
+
+
+@pytest.mark.parametrize(
+    "end, last",
+    [
+        ("2015-01-02", "2015-01-02 23:00"),
+        (pd.Timestamp("2015-01-02"), "2015-01-02 23:00"),
+        ("2015-01-02 06:00", "2015-01-02 06:00"),
+        ("2015-01-01", "2015-01-01 23:00"),
+    ],
+)
+@patch("ml_fw.data.loaders.pd.read_csv")
+def test_omni_end_date_is_inclusive(mock_read_csv, end, last):
+    """A plain end date should keep all of that day's hours."""
+    mock_read_csv.return_value = make_synthetic_omni(2015, n_rows=72)
+
+    result = omni("2015-01-01", end)
+
+    assert result.index[0] == pd.Timestamp("2015-01-01")
+    assert result.index[-1] == pd.Timestamp(last)
 
 
 @patch("ml_fw.data.loaders.pd.read_csv")
@@ -187,13 +207,13 @@ def test_omni_invalid_url_raises():
 
 @patch("ml_fw.data.loaders.pd.read_csv")
 def test_omni_column_count(mock_read_csv):
-    """Test that all 55 OMNI2 fields are present in output."""
+    """Test that every OMNI2 data field is present in output."""
     df = make_synthetic_omni(2015, n_rows=5)
     mock_read_csv.return_value = df
 
     result = omni("2015-01-01", "2015-01-05")
 
-    # Should have exactly 55 columns (time fields stripped)
-    assert len(result.columns) == 55
+    # 55 fields in the file, less the three time fields
+    assert len(result.columns) == 52
     # Verify no time columns remain
     assert not any(col in result.columns for col in ["year", "doy", "hour"])

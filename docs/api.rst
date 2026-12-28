@@ -46,3 +46,15 @@ Rolling Metric
 
 .. automodule:: ml_fw.inspect._rolling_met
    :members:
+
+Perturbed Input Ensembles
+-------------------------
+
+.. automodule:: ml_fw.perturbed_input
+   :members:
+
+Ensemble Calibration
+--------------------
+
+.. automodule:: ml_fw.calibration
+   :members:

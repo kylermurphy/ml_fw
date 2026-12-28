@@ -6,7 +6,6 @@ All 55 OMNI2 fields are included. Missing/fill values (per-column) are
 converted to NaN for analysis-ready DataFrames.
 """
 
-from typing import Optional
 import numpy as np
 import pandas as pd
 
@@ -18,20 +17,25 @@ _COLUMNS = [
     "b_mag_avg", "b_vec_mag",  # 9–10: field magnitude
     "b_lat_gse", "b_lon_gse",  # 11–12: field direction (GSE)
     "bx_gse_gsm", "by_gse", "bz_gse", "by_gsm", "bz_gsm",  # 13–17: components
-    "sigma_b_mag", "sigma_b_vec", "sigma_bx", "sigma_by", "sigma_bz",  # 18–22: stds
+    # 18–22: stds
+    "sigma_b_mag", "sigma_b_vec", "sigma_bx", "sigma_by", "sigma_bz",
     "proton_temp", "proton_density", "plasma_speed",  # 23–25: plasma params
     "plasma_flow_lon", "plasma_flow_lat",  # 26–27: flow direction
     "na_np_ratio", "flow_pressure",  # 28–29: derived plasma
-    "sigma_proton_temp", "sigma_proton_density", "sigma_plasma_speed",  # 30–32: std devs
-    "sigma_flow_lon", "sigma_flow_lat", "sigma_na_np_ratio",  # 33–35: more stds
+    # 30–32: std devs
+    "sigma_proton_temp", "sigma_proton_density", "sigma_plasma_speed",
+    # 33–35: more stds
+    "sigma_flow_lon", "sigma_flow_lat", "sigma_na_np_ratio",
     "electric_field", "plasma_beta", "alfven_mach",  # 36–38: derived fields
     "kp", "r_sunspot", "dst", "ae", "prot_flux_1mev",  # 39–43: indices & flux
     "prot_flux_2mev", "prot_flux_4mev", "prot_flux_10mev",  # 44–46: more flux
     "prot_flux_30mev", "prot_flux_60mev",  # 47–48: more flux
-    "flag", "ap", "f107", "pc_n", "al", "au", "m_sonic_mach"  # 49–55: aux fields
+    # 49–55: aux fields
+    "flag", "ap", "f107", "pc_n", "al", "au", "m_sonic_mach"
 ]
 
-# Fill/missing values (NaN substitutes) for each column, in same order. None = no replacement.
+# Fill/missing values (NaN substitutes) for each column, in same order.
+# None = no replacement.
 _FILL_VALUES = [
     None, None, None,  # year, doy, hour: no fill value
     9999.0, 99.0, 99.0,  # bartels, imf_id, plasma_id
@@ -49,30 +53,36 @@ _FILL_VALUES = [
     99.0, 999.0, 99999.0, 9999.0, 999999.99,  # kp, r, dst, ae, flux1
     99999.99, 99999.99, 99999.99,  # flux2–4
     99999.99, 99999.99,  # flux10, flux30
-    0.0, 999.0, 999.9, 999.9, 99999.0, 99999.0, 99.9  # flag, ap, f107, pc, al, au, m_sonic
+    # flag, ap, f107, pc, al, au, m_sonic
+    0.0, 999.0, 999.9, 999.9, 99999.0, 99999.0, 99.9
 ]
 
-_BASE_URL = "https://cdaweb.gsfc.nasa.gov/pub/data/omni/low_res_omni/omni2_{year}.dat"
+_BASE_URL = (
+    "https://cdaweb.gsfc.nasa.gov/pub/data/omni/low_res_omni/"
+    "omni2_{year}.dat"
+)
 
 
 def omni(start: str | pd.Timestamp, end: str | pd.Timestamp) -> pd.DataFrame:
     """Load OMNI2 low-res hourly data for a date range from NASA CDAWeb.
 
     Data is streamed (not downloaded to disk) via pandas.read_csv and
-    returned with a DatetimeIndex, all 55 OMNI2 fields included, and fill
-    values replaced with NaN.
+    returned with a DatetimeIndex, the 52 OMNI2 data fields (year, day and
+    hour become the index), and fill values replaced with NaN.
 
     Parameters
     ----------
     start : str or pd.Timestamp
         Start date (inclusive), e.g. '2015-01-01' or pd.Timestamp(...).
     end : str or pd.Timestamp
-        End date (inclusive), e.g. '2015-12-31' or pd.Timestamp(...).
+        End date (inclusive), e.g. '2015-12-31' or pd.Timestamp(...). A date
+        without a time, or a time of exactly midnight, includes that whole
+        day. Any other time, e.g. '2015-12-31 06:00', ends at that time.
 
     Returns
     -------
     pd.DataFrame
-        Shape (n_hours, 55), columns are OMNI2 fields, index is DatetimeIndex
+        Shape (n_hours, 52), columns are OMNI2 fields, index is DatetimeIndex
         at hourly frequency. Fill values are NaN.
 
     Raises
@@ -82,6 +92,8 @@ def omni(start: str | pd.Timestamp, end: str | pd.Timestamp) -> pd.DataFrame:
     """
     start_ts = pd.Timestamp(start)
     end_ts = pd.Timestamp(end)
+    if end_ts == end_ts.normalize():
+        end_ts += pd.Timedelta(hours=23)  # last hourly record of the day
 
     if start_ts > end_ts:
         raise ValueError(f"start ({start_ts}) must be <= end ({end_ts})")
@@ -93,7 +105,7 @@ def omni(start: str | pd.Timestamp, end: str | pd.Timestamp) -> pd.DataFrame:
     for year in years:
         url = _BASE_URL.format(year=year)
         try:
-            # Stream the file directly; pandas.read_csv handles HTTP transparently
+            # Stream the file directly; pandas.read_csv handles HTTP
             df_year = pd.read_csv(url, sep=r"\s+", header=None, names=_COLUMNS)
         except Exception as e:
             raise ValueError(f"Failed to load {url}: {e}") from e

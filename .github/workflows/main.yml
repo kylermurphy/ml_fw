@@ -32,3 +32,6 @@ jobs:
 
     - name: Test PEP8 compliance
       run: flake8 . --count --select=D,E,F,H,W --show-source --statistics
+
+    - name: Run tests
+      run: pytest

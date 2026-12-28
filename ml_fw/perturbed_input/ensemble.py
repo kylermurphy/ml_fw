@@ -1,8 +1,14 @@
+"""Generate ensembles of perturbed time series."""
 import numpy as np
-from typing import Any, Optional
+from typing import Any, Optional, Sequence
 from scipy.stats import gaussian_kde
 
-from .utils import VALID_METHODS, _validate_array
+from .utils import (
+    VALID_METHODS,
+    _validate_array,
+    _validate_ensemble,
+    _validate_scale,
+)
 from .fit import fit_model
 from .diagnostics import characterize_residuals
 from .sampling import _sample_residuals, _draw_block_indices
@@ -22,6 +28,7 @@ def generate_perturbations(
     kde_bandwidth: "float | str | None" = None,
     fit_ts: Optional[np.ndarray] = None,
     return_fitted: bool = False,
+    scale: "float | Sequence[float]" = 1.0,
 ) -> "np.ndarray | tuple[np.ndarray, np.ndarray]":
     """
     Generate an ensemble of perturbed time series.
@@ -78,6 +85,12 @@ def generate_perturbations(
         ensemble array. Fitted values use the same shape convention as y:
         (npts_fit,) for 1D y, or (npts_fit, n_series) for 2D y. When fit_ts
         is provided, fitted values match fit_ts's length, not y's.
+    scale : float or sequence of float, optional
+        Size of the perturbations relative to the sampled residuals. 1
+        (default) uses the residuals as they are, 0.5 halves them and 0 gives
+        copies of y. Pass one number for every series, or one per series in
+        column order. ml_fw.calibration.tune_scale can choose it from
+        observations.
 
     Returns
     -------
@@ -85,7 +98,7 @@ def generate_perturbations(
         If return_fitted is False (default):
             Ensemble array. Shape (n_ensemble, n) when y is 1D, or
             (n_ensemble, npts_y, n_series) when y is 2D. Each member is
-            y + sampled_residuals.
+            y + scale * sampled_residuals.
         If return_fitted is True:
             Tuple (ensemble, fitted) where ensemble has the shape above and
             fitted is the in-sample ARIMA fitted values (shape matching y's
@@ -129,7 +142,9 @@ def generate_perturbations(
     if fit_ts is not None:
         fit_ts = _validate_array(fit_ts, "fit_ts")
         if fit_ts.shape[1] != n_series:
-            raise ValueError("fit_ts must have the same number of series as y.")
+            raise ValueError(
+                "fit_ts must have the same number of series as y."
+            )
 
     fit_list = None
     if fit is not None:
@@ -139,6 +154,8 @@ def generate_perturbations(
                 "fit must supply one fit dict per series in y "
                 f"({n_series} required, got {len(fit_list)})."
             )
+
+    scales = _validate_scale(scale, n_series)
 
     rng = np.random.default_rng(seed)
 
@@ -152,42 +169,78 @@ def generate_perturbations(
 
         if fit_ts is not None:
             _source_fit = fit_model(
-                fit_ts[:, j], seasonal=seasonal, m=m, auto_arima_kwargs=auto_arima_kwargs
+                fit_ts[:, j],
+                seasonal=seasonal,
+                m=m,
+                auto_arima_kwargs=auto_arima_kwargs,
             )
         elif fit_list is not None:
             fit_j = fit_list[j]
-            _required = {"model", "fitted", "residuals", "order", "seasonal_order", "aic"}
+            _required = {
+                "model",
+                "fitted",
+                "residuals",
+                "order",
+                "seasonal_order",
+                "aic",
+            }
             missing = _required - set(fit_j)
             if missing:
-                raise ValueError(f"fit dict is missing required keys: {missing}.")
+                raise ValueError(
+                    f"fit dict is missing required keys: {missing}."
+                )
             if len(fit_j["fitted"]) != npts_y:
                 raise ValueError("fit['fitted'] length must match len(y).")
             _source_fit = fit_j
         else:
-            _source_fit = fit_model(y_j, seasonal=seasonal, m=m, auto_arima_kwargs=auto_arima_kwargs)
+            _source_fit = fit_model(
+                y_j,
+                seasonal=seasonal,
+                m=m,
+                auto_arima_kwargs=auto_arima_kwargs,
+            )
 
         residuals = _source_fit["residuals"]
 
         needs_diagnostics = method == "auto" or block_length is None
-        characterization = characterize_residuals(residuals) if needs_diagnostics else None
+        characterization = (
+            characterize_residuals(residuals) if needs_diagnostics else None
+        )
 
-        series_method = characterization["recommended_method"] if method == "auto" else method
-        series_block_length = block_length if block_length is not None else characterization["block_length"]
+        series_method = (
+            characterization["recommended_method"]
+            if method == "auto"
+            else method
+        )
+        series_block_length = (
+            block_length
+            if block_length is not None
+            else characterization["block_length"]
+        )
 
         if verbose:
             noise_source = "fit_ts" if fit_ts is not None else "y"
             print(f"Series {j}:")
             print(f"  Noise source     : {noise_source}")
-            print(f"  ARIMA order      : {_source_fit['order']}  seasonal: {_source_fit['seasonal_order']}")
+            print(
+                f"  ARIMA order      : {_source_fit['order']}"
+                f"  seasonal: {_source_fit['seasonal_order']}"
+            )
             print(f"  Sampling method  : {series_method}")
             print(f"  Block length     : {series_block_length}")
 
         # Fit KDE once per series — gaussian_kde involves bandwidth
         # estimation and matrix factorisation, so re-fitting per ensemble
         # member would be wasteful.
-        fitted_kde = gaussian_kde(residuals, bw_method=kde_bandwidth) if series_method == "kde" else None
+        fitted_kde = (
+            gaussian_kde(residuals, bw_method=kde_bandwidth)
+            if series_method == "kde"
+            else None
+        )
 
-        series_info.append((y_j, residuals, series_method, series_block_length, fitted_kde))
+        series_info.append(
+            (y_j, residuals, series_method, series_block_length, fitted_kde)
+        )
 
         if fitted_values is not None:
             fitted_values.append(_source_fit["fitted"])
@@ -197,11 +250,23 @@ def generate_perturbations(
     ensemble = np.empty((n_ensemble, npts_y, n_series))
     block_indices_cache: dict[int, np.ndarray] = {}
 
-    for j, (y_j, residuals, series_method, series_block_length, fitted_kde) in enumerate(series_info):
+    for j, (
+        y_j,
+        residuals,
+        series_method,
+        series_block_length,
+        fitted_kde,
+    ) in enumerate(series_info):
         if series_method == "block":
             block_matrix = block_indices_cache.setdefault(
                 series_block_length,
-                _draw_block_indices(len(residuals), npts_y, series_block_length, rng, n_ensemble),
+                _draw_block_indices(
+                    len(residuals),
+                    npts_y,
+                    series_block_length,
+                    rng,
+                    n_ensemble,
+                ),
             )
             sampled = residuals[block_matrix]
         else:
@@ -215,15 +280,52 @@ def generate_perturbations(
                 kde_bandwidth=kde_bandwidth,
             ).reshape(n_ensemble, npts_y)
 
-        ensemble[:, :, j] = y_j + sampled
+        ensemble[:, :, j] = y_j + scales[j] * sampled
 
     if return_fitted:
         # Stack fitted values the same way as ensemble: (npts_fit, n_series)
         assert fitted_values is not None  # guaranteed by return_fitted flag
         fitted_array = np.stack(fitted_values, axis=1)
-        # Squeeze trailing series axis if was_1d (to match ensemble's squeezing)
+        # Squeeze trailing series axis if was_1d (to match ensemble)
         fitted_out = fitted_array[:, 0] if was_1d else fitted_array
         ensemble_out = ensemble[..., 0] if was_1d else ensemble
         return (ensemble_out, fitted_out)
     else:
         return ensemble[..., 0] if was_1d else ensemble
+
+
+def rescale_ensemble(
+    y: np.ndarray,
+    ensemble: np.ndarray,
+    scale: "float | Sequence[float]",
+) -> np.ndarray:
+    """
+    Resize the perturbations of an existing ensemble.
+
+    Gives the ensemble that generate_perturbations would return with the same
+    seed and this scale, without refitting or resampling. Use it to try many
+    scales on the same random draws.
+
+    Parameters
+    ----------
+    y : np.ndarray
+        The series that was perturbed, with shape (n,) or (npts_y, n_series).
+    ensemble : np.ndarray
+        Output of generate_perturbations for y, with shape (n_ensemble, n) or
+        (n_ensemble, npts_y, n_series).
+    scale : float or sequence of float
+        Factor applied to the perturbations already in the ensemble. An
+        ensemble made with scale=0.5 and rescaled by 2 therefore has an
+        overall scale of 1. One number, or one per series in column order.
+
+    Returns
+    -------
+    np.ndarray
+        New array with the shape of ensemble: y + scale * (ensemble - y).
+    """
+    was_1d = np.asarray(y).ndim == 1
+    y = _validate_array(y, "y")
+    ensemble = _validate_ensemble(y, ensemble, was_1d)
+    scales = _validate_scale(scale, y.shape[1])
+    rescaled = y + scales * (ensemble - y)
+    return rescaled[..., 0] if was_1d else rescaled

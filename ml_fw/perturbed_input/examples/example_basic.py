@@ -1,5 +1,7 @@
+"""Generate and plot a perturbed ensemble for one series."""
+import matplotlib.pyplot as plt
 import numpy as np
-from perturbed_input import generate_perturbations, plot_ensemble
+from ml_fw.perturbed_input import generate_perturbations, plot_ensemble
 
 rng = np.random.default_rng(42)
 n = 200
@@ -23,3 +25,4 @@ ax = plot_ensemble(
     plot_median=True,
     colormap="plasma",
 )
+plt.show()

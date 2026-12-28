@@ -12,12 +12,15 @@ Modules:
 - profile : Correlation analysis and feature profiling
 - inspect : Model diagnostics and result inspection
 - plot : Visualization for inspection results
-- perturbed_input : ARIMA residual ensemble perturbation for uncertainty quantification
+- perturbed_input : ARIMA residual ensemble perturbation for uncertainty
+  quantification
+- calibration : Ensemble verification scores and perturbation scale tuning
 
 Quick Start:
 -----------
 >>> from ml_fw import data_io, ml_mod
->>> features, targets = data_io.create(df, feature_columns=[...], target_columns=[...])
+>>> features, targets = data_io.create(
+...     df, feature_columns=[...], target_columns=[...])
 >>> model = ml_mod.train(features, targets, estimator=RandomForestRegressor())
 
 See the README for detailed documentation and examples for each module.
@@ -31,6 +34,7 @@ from . import profile  # noqa: F401
 from . import inspect  # noqa: F401
 from . import plot  # noqa: F401
 from . import perturbed_input  # noqa: F401
+from . import calibration  # noqa: F401
 
 __all__ = [
     "data",
@@ -40,4 +44,5 @@ __all__ = [
     "inspect",
     "plot",
     "perturbed_input",
+    "calibration",
 ]

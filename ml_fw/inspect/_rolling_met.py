@@ -36,7 +36,9 @@ def _prepare_rolling_data(
             on = met_dat.index.name
         met_dat = met_dat.reset_index()
 
-    missing = [col for col in (on, y_true, y_pred) if col not in met_dat.columns]
+    missing = [
+        col for col in (on, y_true, y_pred) if col not in met_dat.columns
+    ]
     if missing:
         raise KeyError(f'Missing required columns in met_dat: {missing}')
 
@@ -59,15 +61,16 @@ def _infer_roll_kwargs(on_series: pd.Series, roll_kwargs: dict | None) -> dict:
 
 
 def _normalize_roll_metric(
-        roll_metric: Sequence[Callable] | dict | Callable | None,
-        y_true_series: pd.Series) -> dict[str, Callable[[pd.Series, pd.Series], float]]:
+    roll_metric: Sequence[Callable] | dict | Callable | None,
+    y_true_series: pd.Series,
+) -> dict[str, Callable[[pd.Series, pd.Series], float]]:
     """Normalize roll_metric into a consistent name -> callable mapping.
-    
-    If roll_metric is None, choose a default based on the type of y_true 
-    (integer->classification, else regression). 
-    
-    If it's a single callable, wrap it in a dict. 
-    If it's a list, create default names. 
+
+    If roll_metric is None, choose a default based on the type of y_true
+    (integer->classification, else regression).
+
+    If it's a single callable, wrap it in a dict.
+    If it's a list, create default names.
     If it's already a dict, use it as is.
     """
     if roll_metric is None:
@@ -79,13 +82,17 @@ def _normalize_roll_metric(
         return roll_metric
 
     if isinstance(roll_metric, (list, tuple)):
-        return {f'Metric {i:02}': metric for i, metric in enumerate(roll_metric)}
+        return {
+            f'Metric {i:02}': metric for i, metric in enumerate(roll_metric)
+        }
 
     if callable(roll_metric):
         return {'Metric': roll_metric}
 
-    raise TypeError('roll_metric must be a callable, list/tuple of callables, ' \
-    'dict, or None')
+    raise TypeError(
+        'roll_metric must be a callable, list/tuple of callables, '
+        'dict, or None'
+    )
 
 
 def _compute_rolling_metrics(
@@ -110,18 +117,21 @@ def _compute_rolling_metrics(
 
     # Create result DataFrame
     result_df = pd.DataFrame(results)
-    result_df[on] = rolling_obj.mean().index  # Use the same index as rolling windows
+    result_df[on] = (
+        rolling_obj.mean().index
+    )  # Use the same index as rolling windows
 
     return result_df
 
 
 def rolling_met(
-        met_dat: pd.DataFrame,
-        y_true: str = 'y_true',
-        y_pred: str = 'y_pred',
-        on: str = 'DateTime',
-        roll_kwargs: dict | None = None,
-        roll_metric: Sequence[Callable] | dict | Callable | None = None) -> pd.DataFrame:
+    met_dat: pd.DataFrame,
+    y_true: str = 'y_true',
+    y_pred: str = 'y_pred',
+    on: str = 'DateTime',
+    roll_kwargs: dict | None = None,
+    roll_metric: Sequence[Callable] | dict | Callable | None = None,
+) -> pd.DataFrame:
     """Calculate a rolling metric.
 
     Parameters
